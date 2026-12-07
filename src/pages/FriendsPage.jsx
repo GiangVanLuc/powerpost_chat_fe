@@ -11,7 +11,7 @@ export default function FriendsPage() {
   const [q, setQ] = useState('');
   const [adding, setAdding] = useState(false);
   const [confirm, setConfirm] = useState(null);
-  const loading = app.friends.length === 0 && app.convOrder.length === 0;
+  const loading = !app.dataLoaded;
 
   const friends = app.friends.map((n) => app.users[n]).filter(Boolean)
     .filter((u) => !q || (u.displayName + ' ' + u.username).toLowerCase().includes(q.toLowerCase()));
@@ -124,7 +124,8 @@ function AddFriendModal({ onClose }) {
         {state.loading && Array.from({ length: 4 }, (_, i) => <Skeleton key={i} variant="friend" />)}
         {!state.loading && state.results && state.results.length === 0 && <EmptyState compact icon="search" title={`No results for “${q}”`} description="Check the spelling, or search by exact @username." />}
         {!state.loading && state.results && state.results.map((u) => (
-          <FriendItem key={u.username} mode="search" name={u.displayName} username={u.username} relationship={u.relationship} loading={busy === u.username}
+          <FriendItem key={u.username} mode="search" name={u.displayName} username={u.username} loading={busy === u.username}
+            relationship={app.friends.includes(u.username) ? 'friends' : u.relationship /* live: accepted while the dialog is open */}
             onAdd={() => add(u)} onAccept={() => accept(u)} />
         ))}
       </div>
