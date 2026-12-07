@@ -41,14 +41,16 @@ export class PeerCall {
     this.peer = peer;
     this.pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
     this.remote = new MediaStream();
+    // ICE candidates can arrive before the offer/answer they belong to; hold them until then.
+    this.pendingIce = [];
     if (localStream) localStream.getTracks().forEach((t) => this.pc.addTrack(t, localStream));
     this.pc.ontrack = (e) => { e.streams[0].getTracks().forEach((t) => this.remote.addTrack(t)); onRemoteStream && onRemoteStream(this.remote); };
     this.pc.onicecandidate = (e) => { if (e.candidate) socket.send('rtc.ice', { callId, to: peer, payload: e.candidate }); };
     this.pc.onconnectionstatechange = () => onStateChange && onStateChange(this.pc.connectionState); // connected | disconnected | failed
     this.off = [
       socket.on('rtc.offer', (d) => d.callId === callId && this.answer(d.payload)),
-      socket.on('rtc.answer', (d) => d.callId === callId && this.pc.setRemoteDescription(d.payload)),
-      socket.on('rtc.ice', (d) => d.callId === callId && this.pc.addIceCandidate(d.payload).catch(() => {}))
+      socket.on('rtc.answer', (d) => d.callId === callId && this.acceptAnswer(d.payload)),
+      socket.on('rtc.ice', (d) => d.callId === callId && this.addIce(d.payload))
     ];
   }
 
@@ -58,8 +60,23 @@ export class PeerCall {
     socket.send('rtc.offer', { callId: this.callId, to: this.peer, payload: offer });
   }
 
+  addIce(candidate) {
+    if (!this.pc.remoteDescription) { this.pendingIce.push(candidate); return; }
+    this.pc.addIceCandidate(candidate).catch(() => {});
+  }
+
+  flushIce() {
+    this.pendingIce.splice(0).forEach((c) => this.pc.addIceCandidate(c).catch(() => {}));
+  }
+
+  async acceptAnswer(answer) {
+    await this.pc.setRemoteDescription(answer);
+    this.flushIce();
+  }
+
   async answer(offer) {
     await this.pc.setRemoteDescription(offer);
+    this.flushIce();
     const answer = await this.pc.createAnswer();
     await this.pc.setLocalDescription(answer);
     socket.send('rtc.answer', { callId: this.callId, to: this.peer, payload: answer });

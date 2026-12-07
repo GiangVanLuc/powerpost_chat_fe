@@ -45,6 +45,14 @@ class RealtimeSocket {
   connect(token) {
     this.token = token;
     clearTimeout(this.timer);
+    // Never keep two sockets open from one tab: the server would treat them as two tabs
+    // (double delivery, and a call answered here would be "dismissed" on the leaked socket).
+    if (this.ws) {
+      const old = this.ws;
+      this.ws = null;
+      old.onopen = old.onmessage = old.onclose = null;
+      if (old.readyState === WebSocket.OPEN || old.readyState === WebSocket.CONNECTING) old.close();
+    }
     this.setStatus(this.retry ? 'reconnecting' : 'connecting');
     const ws = new WebSocket(`${WS_URL}?token=${encodeURIComponent(token || '')}`);
     this.ws = ws;

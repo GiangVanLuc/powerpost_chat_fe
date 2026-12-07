@@ -14,6 +14,7 @@ export const useApp = () => useContext(Ctx);
 
 const initial = {
   booting: true,
+  dataLoaded: false,              // true once friends/requests/... have been fetched after login
   user: null,
   connection: 'offline',          // online | connecting | reconnecting | offline
   showRestored: false,
@@ -51,19 +52,35 @@ export function AppProvider({ children }) {
   const mergeUsers = (list) => (s) => { const users = { ...s.users }; list.forEach((u) => { users[u.username] = { ...users[u.username], ...u }; }); return { users }; };
 
   const loadAll = useCallback(async () => {
-    const [friends, requests, convs, calls, notifications] = await Promise.all([
+    // allSettled: one module whose API is missing or failing (chat, calls, notifications) must not
+    // leave the friend list empty. Failed parts fall back to empty data; friend data must load.
+    const results = await Promise.allSettled([
       api.friends(), api.friendRequests(), api.conversations(), api.calls(), api.notifications()
     ]);
+    const value = (i, fallback) => (results[i].status === 'fulfilled' && results[i].value != null ? results[i].value : fallback);
+    const friends = value(0, []);
+    const requests = value(1, { incoming: [], outgoing: [] });
+    const convs = value(2, []);
+    const calls = value(3, []);
+    const notifications = value(4, []);
     set((s) => {
-      const users = mergeUsers([...friends, ...requests.incoming.map((r) => r.user), ...requests.outgoing.map((r) => r.user), ...convs.map((c) => c.peer)])(s).users;
+      // Friends last: their view carries presence, which must win over a stranger view of the same user.
+      const users = mergeUsers([
+        ...requests.incoming.map((r) => r.user), ...requests.outgoing.map((r) => r.user), ...convs.map((c) => c.peer),
+        ...calls.filter((c) => c.user).map((c) => c.user), ...notifications.filter((n) => n.user).map((n) => n.user),
+        ...friends
+      ])(s).users;
       const conversations = { ...s.conversations };
       convs.forEach((c) => { conversations[c.peer.username] = { ...(conversations[c.peer.username] || { messages: [], loaded: false }), preview: c.lastMessage, unread: c.unread }; });
       return {
         users, friends: friends.map((f) => f.username),
         requests: { incoming: requests.incoming.map((r) => ({ id: r.id, createdAt: r.createdAt, username: r.user.username })), outgoing: requests.outgoing.map((r) => ({ id: r.id, createdAt: r.createdAt, username: r.user.username })) },
-        convOrder: convs.map((c) => c.peer.username), conversations, calls, notifications
+        convOrder: convs.map((c) => c.peer.username), conversations, calls, notifications,
+        dataLoaded: true
       };
     });
+    const friendFailure = results.slice(0, 2).find((r) => r.status === 'rejected');
+    if (friendFailure) throw friendFailure.reason;
   }, [set]);
 
   const startSession = useCallback(async (user, token) => {
@@ -77,7 +94,7 @@ export function AppProvider({ children }) {
   useEffect(() => {
     const token = getToken();
     if (!token) { set({ booting: false }); return; }
-    api.me().then((u) => startSession(u, token)).catch(() => { setToken(null); set({ booting: false }); });
+    api.me().then((u) => startSession(u, getToken())).catch(() => { setToken(null); set({ booting: false }); });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- auth ----------
@@ -89,18 +106,30 @@ export function AppProvider({ children }) {
     const { token, user } = await api.register(form);
     await startSession(user, token);
   }, [startSession]);
-  const logout = useCallback(() => { socket.disconnect(); setToken(null); setState({ ...initial, booting: false }); }, []);
+  const logout = useCallback(() => {
+    socket.disconnect();
+    void api.logout().catch(() => {});
+    setToken(null);
+    setState({ ...initial, booting: false });
+  }, []);
   const updateProfile = useCallback(async (patch) => { const user = await api.updateProfile(patch); set({ user }); toast('success', 'Profile updated'); }, [set, toast]);
 
   // ---------- conversations ----------
-  const openConversation = useCallback(async (username) => {
+  // Server history + local bubbles the server has not confirmed yet (still sending, or failed).
+  const mergeLocal = (server, local = []) => {
+    const known = new Set(server.map((m) => m.clientId).filter(Boolean));
+    return [...server, ...local.filter((m) => (m.status === 'sending' || m.status === 'failed') && !known.has(m.clientId))];
+  };
+
+  const openConversation = useCallback(async (username, { force = false } = {}) => {
     const c = ref.current.conversations[username];
-    set((s) => ({ conversations: { ...s.conversations, [username]: { ...(s.conversations[username] || { messages: [] }), unread: 0, loading: !(c && c.loaded) } } }));
+    const cached = c && c.loaded && !force;
+    set((s) => ({ conversations: { ...s.conversations, [username]: { ...(s.conversations[username] || { messages: [] }), unread: 0, loading: !cached && !(c && c.messages && c.messages.length) } } }));
     socket.send('message.read', { peer: username });
-    if (c && c.loaded) return;
+    if (cached) return;
     try {
       const messages = await api.messages(username);
-      set((s) => ({ conversations: { ...s.conversations, [username]: { ...s.conversations[username], messages, loaded: true, loading: false, unread: 0 } } }));
+      set((s) => ({ conversations: { ...s.conversations, [username]: { ...s.conversations[username], messages: mergeLocal(messages, s.conversations[username]?.messages), loaded: true, loading: false, unread: 0 } } }));
     } catch (e) {
       set((s) => ({ conversations: { ...s.conversations, [username]: { ...s.conversations[username], loading: false, error: true } } }));
     }
@@ -159,7 +188,11 @@ export function AppProvider({ children }) {
 
   // ---------- notifications ----------
   const markAllRead = useCallback(async () => { set((s) => ({ notifications: s.notifications.map((n) => ({ ...n, read: true })) })); await api.markAllRead(); }, [set]);
-  const markRead = useCallback((id) => set((s) => ({ notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) })), [set]);
+  const markRead = useCallback((id) => {
+    set((s) => ({ notifications: s.notifications.map((n) => (n.id === id ? { ...n, read: true } : n)) }));
+    // Notifications created locally from socket events have no server id yet.
+    if (USE_MOCK || typeof id === 'number') api.markRead(id).catch(() => {});
+  }, [set]);
   const notify = (n) => (s) => ({ notifications: [{ id: uid('n'), createdAt: new Date().toISOString(), read: false, ...n }, ...s.notifications] });
 
   // ---------- calls ----------
@@ -173,7 +206,7 @@ export function AppProvider({ children }) {
   };
 
   const logCall = (call, status) => set((s) => ({
-    calls: [{ id: call.id || uid('c'), peer: call.peer, direction: call.direction, media: call.media, status, startedAt: call.startedAt || new Date().toISOString(), duration: status === 'completed' ? call.secs : undefined }, ...s.calls]
+    calls: [{ id: call.id || uid('c'), peer: call.peer, direction: call.direction, media: call.media, status, startedAt: call.startedAt || new Date().toISOString(), duration: status === 'completed' ? call.secs : undefined }, ...s.calls.filter((c) => !call.id || c.id !== call.id)]
   }));
 
   const finishCall = useCallback((status, summaryPhase = 'ended') => {
@@ -263,7 +296,12 @@ export function AppProvider({ children }) {
   }, [patchCall]);
 
   function onPeerState(st) {
-    if (st === 'connected') beginConnected();
+    if (st === 'connected') {
+      const c = ref.current.call;
+      if (c && c.phase === 'reconnecting') { patchCall({ phase: 'connected' }); return; }
+      beginConnected();
+      if (c && c.id) socket.send('call.connected', { callId: c.id });
+    }
     else if (st === 'disconnected') patchCall({ phase: 'reconnecting' });
     else if (st === 'failed') finishCall('failed', 'failed');
   }
@@ -278,6 +316,13 @@ export function AppProvider({ children }) {
           set({ showRestored: true });
           toast('info', 'Back online', 'Messages are synced.');
           setTimeout(() => set({ showRestored: false }), 2000);
+          if (!USE_MOCK) {
+            // Anything that happened while we were away (messages, presence, requests) is reloaded over REST.
+            set((s) => ({ conversations: Object.fromEntries(Object.entries(s.conversations).map(([k, v]) => [k, { ...v, loaded: false }])) }));
+            loadAll().catch(() => {});
+            const open = window.location.pathname.match(/^\/chats\/([^/]+)/);
+            if (open) openConversation(decodeURIComponent(open[1]), { force: true });
+          }
         }
       }),
       socket.on('message.status', ({ clientId, id, peer, status }) => set((s) => {
@@ -293,6 +338,8 @@ export function AppProvider({ children }) {
           r.conversations[peer].unread = active ? 0 : (s.conversations[peer]?.unread || 0) + 1;
           return r;
         });
+        // The conversation is open on screen: the message is read right away.
+        if (window.location.pathname === `/chats/${peer}`) socket.send('message.read', { peer });
       }),
       socket.on('presence', ({ username, presence, lastSeen }) => set((s) => ({ users: { ...s.users, [username]: { ...s.users[username], presence, lastSeen } } }))),
       socket.on('friend.request', ({ id, username, user }) => set((s) => ({
@@ -300,14 +347,17 @@ export function AppProvider({ children }) {
         requests: { ...s.requests, incoming: [...s.requests.incoming, { id, username, createdAt: new Date().toISOString() }] },
         ...notify({ type: 'friend-request', from: username, requestId: id, text: 'sent you a friend request' })(s)
       }))),
-      socket.on('friend.accepted', ({ username }) => {
+      socket.on('friend.accepted', ({ username, user }) => {
         set((s) => ({
+          ...(user ? mergeUsers([user])(s) : {}),
           friends: s.friends.includes(username) ? s.friends : [...s.friends, username],
           requests: { ...s.requests, outgoing: s.requests.outgoing.filter((r) => r.username !== username) },
           ...notify({ type: 'request-accepted', from: username, text: 'accepted your friend request' })(s)
         }));
         toast('success', `${ref.current.users[username]?.displayName || username} accepted your friend request`, 'You can message and call each other now.');
       }),
+      // The other person unfriended me (sent by the backend after DELETE /friends/{username}).
+      socket.on('friend.removed', ({ username }) => set((s) => ({ friends: s.friends.filter((n) => n !== username) }))),
       // ---- calls ----
       socket.on('call.created', ({ callId }) => patchCall({ id: callId })),
       socket.on('call.ringing', () => patchCall({ phase: 'ringing' })),
@@ -322,21 +372,47 @@ export function AppProvider({ children }) {
       }),
       socket.on('call.connected', () => beginConnected()),
       socket.on('call.rejected', () => { toast('info', 'Call declined'); finishCall('rejected', 'ended'); }),
-      socket.on('call.ended', () => finishCall('completed')),
+      socket.on('call.ended', ({ callId } = {}) => {
+        const call = ref.current.call;
+        if (!call || (callId && call.id && call.id !== callId)) return;
+        finishCall(call.phase === 'connected' || call.phase === 'reconnecting' ? 'completed' : 'cancelled');
+      }),
+      // Server could not set the call up (not friends, media timeout, the other side dropped…).
+      socket.on('call.failed', ({ callId, message } = {}) => {
+        const call = ref.current.call;
+        if (!call || (callId && call.id && call.id !== callId)) return;
+        toast('error', 'Call failed', message || 'The connection could not be established.');
+        finishCall('failed', 'failed');
+      }),
+      // Another tab of mine answered or declined this call: stop ringing here.
+      socket.on('call.dismissed', ({ callId } = {}) => {
+        const call = ref.current.call;
+        if (!call || call.id !== callId || call.direction !== 'incoming' || call.phase !== 'incoming') return;
+        clearTimeout(media.current.ring);
+        cleanupMedia();
+        set({ call: null });
+      }),
       socket.on('call.incoming', ({ callId, from, media: m, user }) => {
         if (user) set(mergeUsers([user]));
         if (ref.current.call) { socket.send('call.reject', { callId, reason: 'busy' }); return; }
         set({ call: { id: callId, peer: from, media: m, direction: 'incoming', phase: 'incoming', micOn: true, camOn: m === 'video', secs: 0, startedAt: new Date().toISOString() } });
-        media.current.ring = setTimeout(() => { if (ref.current.call && ref.current.call.phase === 'incoming') socket.emit && socket.emit('call.missed', { callId, from, media: m }); }, RING_TIMEOUT_SEC * 1000);
+        // The real server times out the ring itself (30 s) and sends call.missed.
+        if (USE_MOCK) media.current.ring = setTimeout(() => { if (ref.current.call && ref.current.call.phase === 'incoming') socket.emit && socket.emit('call.missed', { callId, from, media: m }); }, RING_TIMEOUT_SEC * 1000);
       }),
-      socket.on('call.missed', ({ from, media: m }) => {
+      socket.on('call.missed', ({ callId, from, media: m }) => {
         const call = ref.current.call;
         const peer = from || (call && call.peer);
-        if (call && call.direction === 'outgoing') { toast('info', 'No answer'); finishCall('missed', 'ended'); return; }
+        const sameCall = call && (!callId || !call.id || call.id === callId);
+        if (call && call.direction === 'outgoing') {
+          if (sameCall) { toast('info', 'No answer'); finishCall('missed', 'ended'); }
+          return;
+        }
+        if (callId && ref.current.calls.some((c) => c.id === callId)) return;   // already logged
         clearTimeout(media.current.ring);
+        if (sameCall) cleanupMedia();
         set((s) => ({
-          call: null,
-          calls: [{ id: uid('c'), peer, direction: 'incoming', media: m || (call && call.media), status: 'missed', startedAt: new Date().toISOString() }, ...s.calls],
+          call: sameCall ? null : s.call,
+          calls: [{ id: callId || uid('c'), peer, direction: 'incoming', media: m || (call && call.media), status: 'missed', startedAt: new Date().toISOString() }, ...s.calls],
           ...notify({ type: 'missed-call', from: peer, text: `missed ${m || 'voice'} call` })(s)
         }));
         toast('error', `Missed ${m || 'voice'} call from ${ref.current.users[peer]?.displayName || peer}`);

@@ -30,6 +30,7 @@ export default function Login() {
       nav(loc.state?.from && loc.state.from !== '/login' ? loc.state.from : '/friends', { replace: true });
     } catch (err) {
       if (err.status === 401) setError('Incorrect username or password.');
+      else if (err.status === 403) setError(err.message || 'This account is locked.');
       else actions.toast('error', "Can't reach the server", 'Check your internet connection and try again.');
       setLoading(false);
     }

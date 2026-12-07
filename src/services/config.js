@@ -1,5 +1,5 @@
 export const USE_MOCK = String(import.meta.env.VITE_USE_MOCK ?? 'true') !== 'false';
-export const API_URL = import.meta.env.VITE_API_URL || '/api';
+export const API_URL = import.meta.env.VITE_API_URL || '/api/v1';
 
 function wsUrl() {
   const raw = import.meta.env.VITE_WS_URL || '/ws';

@@ -23,6 +23,8 @@ export async function login(usernameOrEmail, password) {
   return { token: 'mock-token', user: { ...db.me } };
 }
 
+export async function logout() { await wait(100); }
+
 export async function register(form) {
   await wait(800);
   if (db.users[form.username] || form.username === db.me.username) throw new ApiError('Username is already taken.', 409, 'username');
@@ -83,3 +85,4 @@ export async function messages(username) { await wait(400); db.unread[username] 
 export async function calls() { await wait(400); return [...db.calls]; }
 export async function notifications() { await wait(250); return [...db.notifications]; }
 export async function markAllRead() { await wait(150); db.notifications.forEach((n) => { n.read = true; }); return null; }
+export async function markRead(id) { await wait(50); db.notifications.forEach((n) => { if (n.id === id) n.read = true; }); return null; }
