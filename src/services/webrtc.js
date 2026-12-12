@@ -44,7 +44,13 @@ export class PeerCall {
     // ICE candidates can arrive before the offer/answer they belong to; hold them until then.
     this.pendingIce = [];
     if (localStream) localStream.getTracks().forEach((t) => this.pc.addTrack(t, localStream));
-    this.pc.ontrack = (e) => { e.streams[0].getTracks().forEach((t) => this.remote.addTrack(t)); onRemoteStream && onRemoteStream(this.remote); };
+    // Hand out a new MediaStream per track so <video>/<audio> get a fresh srcObject: Safari may not
+    // render a track added later to a stream that is already attached (audio arrives before video).
+    this.pc.ontrack = (e) => {
+      const tracks = e.streams[0] ? e.streams[0].getTracks() : [e.track];
+      tracks.forEach((t) => { if (!this.remote.getTracks().includes(t)) this.remote.addTrack(t); });
+      onRemoteStream && onRemoteStream(new MediaStream(this.remote.getTracks()));
+    };
     this.pc.onicecandidate = (e) => { if (e.candidate) socket.send('rtc.ice', { callId, to: peer, payload: e.candidate }); };
     this.pc.onconnectionstatechange = () => onStateChange && onStateChange(this.pc.connectionState); // connected | disconnected | failed
     this.off = [

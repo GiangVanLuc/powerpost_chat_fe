@@ -3,6 +3,7 @@ import { api, setToken, getToken } from '../services/api.js';
 import { socket } from '../services/socket.js';
 import { getMedia, PeerCall, stopStream } from '../services/webrtc.js';
 import { USE_MOCK, RING_TIMEOUT_SEC } from '../services/config.js';
+import { squareAvatar } from '../utils/image.js';
 
 /**
  * App-wide state: session, realtime connection, friends, conversations, calls, notifications, toasts.
@@ -113,6 +114,13 @@ export function AppProvider({ children }) {
     setState({ ...initial, booting: false });
   }, []);
   const updateProfile = useCallback(async (patch) => { const user = await api.updateProfile(patch); set({ user }); toast('success', 'Profile updated'); }, [set, toast]);
+  const uploadAvatar = useCallback(async (file) => {
+    const blob = await squareAvatar(file);
+    const user = await api.uploadAvatar(blob);
+    set({ user }); toast('success', 'Profile photo updated');
+    return user;
+  }, [set, toast]);
+  const removeAvatar = useCallback(async () => { const user = await api.removeAvatar(); set({ user }); toast('success', 'Profile photo removed'); return user; }, [set, toast]);
 
   // ---------- conversations ----------
   // Server history + local bubbles the server has not confirmed yet (still sending, or failed).
@@ -261,7 +269,19 @@ export function AppProvider({ children }) {
   const acceptCall = useCallback(async () => {
     const call = ref.current.call; if (!call) return;
     clearTimeout(media.current.ring);
-    const stream = await acquire(call.media, call.peer);
+    let stream = await acquire(call.media, call.peer);
+    if (!stream && call.media === 'video') {
+      // No usable camera (e.g. a desktop without webcam): answer the video call with the mic only.
+      // The caller still sends video, so this side sees them; they see this side's avatar.
+      const audio = await getMedia('voice');
+      if (audio.stream) {
+        set({ permission: null });
+        media.current.local = audio.stream;
+        patchCall({ localStream: audio.stream, camOn: false });
+        stream = audio.stream;
+        toast('info', 'No camera available', 'Joining the video call with audio only.');
+      }
+    }
     if (!stream) { socket.send('call.reject', { callId: call.id }); return; }
     patchCall({ phase: 'connecting' });
     socket.send('call.accept', { callId: call.id });
@@ -424,7 +444,7 @@ export function AppProvider({ children }) {
   const value = useMemo(() => ({
     ...state,
     actions: {
-      login, register, logout, updateProfile, toast, dismissToast,
+      login, register, logout, updateProfile, uploadAvatar, removeAvatar, toast, dismissToast,
       openConversation, sendMessage, retryMessage,
       searchUsers, sendFriendRequest, acceptRequest, rejectRequest, unfriend,
       markAllRead, markRead,

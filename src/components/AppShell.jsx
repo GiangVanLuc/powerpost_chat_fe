@@ -30,7 +30,7 @@ export default function AppShell() {
   return (
     <div className={`pp-shell${inChat ? ' pp-in-chat' : ''}`}>
       <div className="pp-rail">
-        <NavRail active={notiOpen ? 'notifications' : section === 'users' ? 'friends' : section} badges={{ chats: unread, notifications: notiUnread, calls: missed }} user={{ name: app.user.displayName }} onChange={onNav} />
+        <NavRail active={notiOpen ? 'notifications' : section === 'users' ? 'friends' : section} badges={{ chats: unread, notifications: notiUnread, calls: missed }} user={{ name: app.user.displayName, avatarUrl: app.user.avatarUrl }} onChange={onNav} />
       </div>
       <div className="pp-main">
         {banner && <ConnectionBanner state={banner} onRetry={app.actions.retryConnection} />}

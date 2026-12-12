@@ -51,7 +51,7 @@ function ConversationList({ active }) {
           const last = c.messages && c.messages.length ? c.messages[c.messages.length - 1] : c.preview;
           const fromMe = last && last.from === app.user.username;
           return (
-            <ConversationItem key={u.username} name={u.displayName} preview={last ? last.text : 'Say hello'} time={last ? listTime(last.createdAt) : ''}
+            <ConversationItem key={u.username} name={u.displayName} avatarUrl={u.avatarUrl} preview={last ? last.text : 'Say hello'} time={last ? listTime(last.createdAt) : ''}
               unread={c.unread || 0} presence={u.presence} inCall={u.presence === 'in-call'} selected={active === u.username}
               fromMe={fromMe} status={fromMe ? last.status : undefined} onClick={() => nav(`/chats/${u.username}`)} />
           );
@@ -92,7 +92,7 @@ function Conversation({ username }) {
 
   return (
     <div className="pp-conv">
-      <ChatHeader name={peer.displayName} status={peer.presence} lastSeen={peer.lastSeen ? ago(peer.lastSeen) : undefined}
+      <ChatHeader name={peer.displayName} avatarUrl={peer.avatarUrl} status={peer.presence} lastSeen={peer.lastSeen ? ago(peer.lastSeen) : undefined}
         callDisabled={offline || peer.presence === 'in-call' || !isFriend}
         onBack={() => nav('/chats')}
         onOpenProfile={() => nav(`/users/${username}`)}

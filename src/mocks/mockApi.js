@@ -35,6 +35,11 @@ export async function register(form) {
 
 export async function me() { await wait(150); return { ...db.me }; }
 export async function updateProfile(patch) { await wait(700); db.me = { ...db.me, ...patch }; return { ...db.me }; }
+export async function uploadAvatar(blob) {
+  const url = await new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.readAsDataURL(blob); });
+  await wait(500); db.me = { ...db.me, avatarUrl: url }; return { ...db.me };
+}
+export async function removeAvatar() { await wait(300); db.me = { ...db.me, avatarUrl: null }; return { ...db.me }; }
 
 export async function searchUsers(q) {
   await wait(450);
