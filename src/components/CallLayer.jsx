@@ -10,6 +10,16 @@ const PERMISSION = {
   'device-not-found': { icon: 'video-off', title: 'No camera or microphone found', desc: 'We couldn’t find a device to use. Plug one in, or continue with audio only.', how: 'Check your devices', step: 'Make sure no other app is using them, then reconnect.', audio: true }
 };
 
+function RemoteAudio({ stream }) {
+  const el = React.useRef(null);
+  React.useEffect(() => {
+    if (!el.current) return;
+    if (el.current.srcObject !== stream) el.current.srcObject = stream || null;
+    if (stream) el.current.play().catch(() => {}); // autoplay can be refused until a tap; the Accept/Call tap usually covers it
+  }, [stream]);
+  return <audio ref={el} autoPlay playsInline style={{ display: 'none' }} />;
+}
+
 /** Global call UI: incoming overlay, full-screen call surface, media permission errors. */
 export default function CallLayer() {
   const { call, permission, users, user, actions } = useApp();
@@ -31,12 +41,16 @@ export default function CallLayer() {
   if (!call) return null;
 
   if (call.phase === 'incoming') {
-    return <IncomingCall overlay name={peerName} username={call.peer} media={call.media} timeoutSec={RING_TIMEOUT_SEC} onAccept={actions.acceptCall} onReject={actions.rejectCall} />;
+    return <IncomingCall overlay name={peerName} avatarUrl={users[call.peer]?.avatarUrl} username={call.peer} media={call.media} timeoutSec={RING_TIMEOUT_SEC} onAccept={actions.acceptCall} onReject={actions.rejectCall} />;
   }
 
   return (
     <div className="pp-call" role="dialog" aria-modal="true">
+      {/* CallStage only renders the remote <video> (which carries the sound) in video calls,
+          so voice calls play the remote stream through this hidden audio element. */}
+      {call.media !== 'video' && <RemoteAudio stream={call.remoteStream} />}
       <CallStage media={call.media} state={call.phase} name={peerName} selfName={user?.displayName}
+        avatarUrl={users[call.peer]?.avatarUrl} selfAvatarUrl={user?.avatarUrl}
         duration={timer(call.secs)} summary={call.secs ? `Duration ${duration(call.secs)}` : undefined}
         micOn={call.micOn} camOn={call.camOn} remoteMuted={false}
         localStream={call.localStream} remoteStream={call.remoteStream}
