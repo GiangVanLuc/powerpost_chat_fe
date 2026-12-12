@@ -12,6 +12,7 @@ import { ApiError } from './errors.js';
  *   POST /auth/register         { displayName, username, email, password } -> user
  *   GET  /users/me              -> user
  *   PUT  /users/me              { displayName, bio, avatarUrl } -> user
+ *   POST /users/me/avatar       multipart file -> user ; DELETE /users/me/avatar -> user
  *   GET  /users/search?q=       -> [{ ...user, relationship: none|pending|incoming|friends }]
  *   GET  /friends               -> [user + presence]
  *   GET  /friends/requests      -> { incoming: [...], outgoing: [...] }
@@ -42,11 +43,13 @@ export { ApiError };
 
 async function request(method, path, body, { retryAuth = true, includeAuth = true } = {}) {
   let res;
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
   try {
     res = await fetch(API_URL + path, {
       method,
-      headers: { 'Content-Type': 'application/json', ...(includeAuth && token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: body ? JSON.stringify(body) : undefined
+      // FormData (file upload): the browser sets the multipart Content-Type with its boundary.
+      headers: { ...(isForm ? {} : { 'Content-Type': 'application/json' }), ...(includeAuth && token ? { Authorization: `Bearer ${token}` } : {}) },
+      body: isForm ? body : body ? JSON.stringify(body) : undefined
     });
   } catch (e) {
     throw new ApiError("Can't reach the server", 0);
@@ -94,6 +97,8 @@ const real = {
   },
   me: () => request('GET', '/users/me'),
   updateProfile: (patch) => request('PUT', '/users/me', patch),
+  uploadAvatar: (blob) => { const form = new FormData(); form.append('file', blob, 'avatar.jpg'); return request('POST', '/users/me/avatar', form); },
+  removeAvatar: () => request('DELETE', '/users/me/avatar'),
   searchUsers: (q) => request('GET', `/users/search?q=${encodeURIComponent(q)}`),
   friends: () => request('GET', '/friends'),
   friendRequests: () => request('GET', '/friends/requests'),

@@ -26,7 +26,7 @@ export default function NotificationsPanel({ onClose }) {
   };
 
   const row = (n) => (
-    <NotificationItem key={n.id} type={n.type} name={app.users[n.from]?.displayName || n.from} text={n.text} time={ago(n.createdAt)} unread={!n.read}
+    <NotificationItem key={n.id} type={n.type} name={app.users[n.from]?.displayName || n.from} avatarUrl={app.users[n.from]?.avatarUrl} text={n.text} time={ago(n.createdAt)} unread={!n.read}
       onClick={() => open(n)}
       onAccept={n.type === 'friend-request' ? () => app.actions.acceptRequest(n.requestId) : undefined}
       onReject={n.type === 'friend-request' ? () => app.actions.rejectRequest(n.requestId) : undefined} />

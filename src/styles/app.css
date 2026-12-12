@@ -181,3 +181,8 @@ span.pp-muted { margin: 0; }
   .rl-scrim { padding: 0; align-items: flex-end; }
   .rl-stage-controls .rl-cc-danger { width: 64px !important; height: 64px !important; }
 }
+
+/* Edit profile: avatar upload */
+.pp-avatar-edit { align-items: center; gap: var(--space-16); }
+.pp-avatar-edit-actions { display: flex; flex-direction: column; gap: var(--space-4); }
+.pp-help { font: 400 12px/16px var(--font-sans); color: var(--ink-muted); }
