@@ -29,7 +29,7 @@ export default function CallsPage() {
             <React.Fragment key={g.date}>
               <div className="pp-section-label">{dayLabel(g.date)}</div>
               {g.items.map((c) => (
-                <CallHistoryItem key={c.id} name={app.users[c.peer]?.displayName || c.peer} direction={c.direction} media={c.media} status={c.status}
+                <CallHistoryItem key={c.id} name={app.users[c.peer]?.displayName || c.peer} avatarUrl={app.users[c.peer]?.avatarUrl} direction={c.direction} media={c.media} status={c.status}
                   time={listTime(c.startedAt)} duration={c.duration ? duration(c.duration) : undefined}
                   onVoiceCall={() => app.actions.startCall(c.peer, 'voice')} onVideoCall={() => app.actions.startCall(c.peer, 'video')} />
               ))}

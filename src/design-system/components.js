@@ -14,6 +14,7 @@ function rest(p, omit) { var o = {}; for (var k in p) if (omit.indexOf(k) < 0) o
 var PH = 'M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z';
 var USERS_BASE = [['path', { d: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2' }], ['circle', { cx: 9, cy: 7, r: 4 }]];
 var ICONS = {
+  upload: [['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }], ['path', { d: 'm17 8-5-5-5 5' }], ['path', { d: 'M12 3v12' }]],
   chats: [['path', { d: 'M7.9 20A9 9 0 1 0 4 16.1L2 22Z' }]],
   users: USERS_BASE.concat([['path', { d: 'M22 21v-2a4 4 0 0 0-3-3.87' }], ['path', { d: 'M16 3.13a4 4 0 0 1 0 7.75' }]]),
   'user-plus': USERS_BASE.concat([['path', { d: 'M19 8v6' }], ['path', { d: 'M22 11h-6' }]]),
@@ -256,7 +257,7 @@ function NavRail(p) {
     h('div', { className: 'rl-rail-logo' }, h(AppLogo, { size: 36, wordmark: false })),
     h('div', { className: 'rl-rail-items' }, NAV.map(item)),
     h('div', { className: 'rl-rail-foot' }, item({ id: 'settings', icon: 'settings', label: 'Settings' }),
-      h('button', { type: 'button', className: 'rl-rail-me', 'aria-label': 'Your profile', onClick: function () { p.onChange && p.onChange('profile'); } }, h(Avatar, { name: (p.user && p.user.name) || 'You', size: 36, presence: 'online' }))));
+      h('button', { type: 'button', className: 'rl-rail-me', 'aria-label': 'Your profile', onClick: function () { p.onChange && p.onChange('profile'); } }, h(Avatar, { name: (p.user && p.user.name) || 'You', src: p.user && p.user.avatarUrl, size: 36, presence: 'online' }))));
 }
 
 /* ---------- MessageStatus ---------- */
@@ -276,7 +277,7 @@ function ConversationItem(p) {
     : p.inCall ? h('span', { className: 'rl-conv-incall' }, h(Icon, { name: 'phone', size: 13 }), ' In a call')
     : h('span', null, p.fromMe ? h('span', { className: 'rl-conv-you' }, 'You: ') : null, p.preview);
   return h('button', { type: 'button', className: cx('rl-conv', p.selected && 'rl-conv-selected', p.unread && 'rl-conv-unread', p.className), 'aria-current': p.selected ? 'true' : undefined, onClick: p.onClick },
-    h(Avatar, { name: p.name, size: 48, presence: p.inCall ? 'in-call' : p.presence }),
+    h(Avatar, { name: p.name, src: p.avatarUrl, size: 48, presence: p.inCall ? 'in-call' : p.presence }),
     h('span', { className: 'rl-conv-main' },
       h('span', { className: 'rl-conv-top' }, h('span', { className: 'rl-conv-name' }, p.name), h('span', { className: 'rl-conv-time' }, p.time)),
       h('span', { className: 'rl-conv-bottom' },
@@ -308,7 +309,7 @@ function FriendItem(p) {
       : h(Button, { key: 'a', size: 'sm', variant: 'secondary', icon: 'user-plus', onClick: p.onAdd, loading: p.loading }, 'Add friend')];
   }
   return h('div', { className: cx('rl-friend', p.className) },
-    h(Avatar, { name: p.name, size: mode === 'search' ? 40 : 48, presence: mode === 'friend' ? (p.status || 'offline') : undefined }),
+    h(Avatar, { name: p.name, src: p.avatarUrl, size: mode === 'search' ? 40 : 48, presence: mode === 'friend' ? (p.status || 'offline') : undefined }),
     h('div', { className: 'rl-friend-main' },
       h('div', { className: 'rl-friend-name' }, p.name, h('span', { className: 'rl-friend-user' }, '@' + p.username)),
       sub),
@@ -322,7 +323,7 @@ function ChatHeader(p) {
   return h('header', { className: cx('rl-chathead', p.className) },
     p.onBack ? h(Button, { variant: 'ghost', icon: 'back', label: 'Back', onClick: p.onBack, className: 'rl-chathead-back' }) : null,
     h('button', { type: 'button', className: 'rl-chathead-peer', onClick: p.onOpenProfile },
-      h(Avatar, { name: p.name, size: 40, presence: st }),
+      h(Avatar, { name: p.name, src: p.avatarUrl, size: 40, presence: st }),
       h('span', { className: 'rl-chathead-text' }, h('span', { className: 'rl-chathead-name' }, p.name), h('span', { className: cx('rl-chathead-status', 'rl-chathead-' + st) }, text))),
     h('div', { className: 'rl-chathead-actions' },
       h(Button, { variant: 'ghost', icon: 'phone', label: 'Voice call', onClick: p.onVoiceCall, disabled: p.callDisabled }),
@@ -346,6 +347,10 @@ function MessageSeparator(p) {
 }
 
 /* ---------- Composer ---------- */
+var EMOJIS = ['😀', '😁', '😂', '🤣', '😊', '😍', '🥰', '😘', '😎', '🤩', '🥳', '😇',
+  '😉', '😋', '🤗', '🤔', '😅', '🙃', '😴', '😢', '😭', '😱', '😡', '😬',
+  '👍', '👎', '👏', '🙏', '💪', '👌', '✌️', '🤝', '👋', '🙌', '❤️', '💔',
+  '🔥', '🎉', '✨', '💯', '⭐', '🌹', '☕', '🍜', '🎂', '🎁', '📞', '🎥'];
 function Composer(p) {
   var max = p.maxLength || 2000;
   var st = useState(p.defaultValue || ''), val = p.value != null ? p.value : st[0];
@@ -356,10 +361,28 @@ function Composer(p) {
   function set(v) { if (p.value == null) st[1](v); p.onChange && p.onChange(v); }
   function send() { if (!canSend) return; p.onSend && p.onSend(trimmed); set(''); }
   var near = val.length > max * 0.9;
-  return h('div', { className: cx('rl-composer', p.disabled && 'rl-composer-disabled', p.className) },
+  // Emoji picker: inserts at the caret and keeps focus in the textarea.
+  var emo = useState(false), emojiOpen = emo[0], setEmojiOpen = emo[1];
+  var rootRef = useRef(null);
+  useEffect(function () {
+    if (!emojiOpen) return;
+    function onDown(e) { if (rootRef.current && !rootRef.current.contains(e.target)) setEmojiOpen(false); }
+    function onKey(e) { if (e.key === 'Escape') setEmojiOpen(false); }
+    document.addEventListener('mousedown', onDown); document.addEventListener('touchstart', onDown); document.addEventListener('keydown', onKey);
+    return function () { document.removeEventListener('mousedown', onDown); document.removeEventListener('touchstart', onDown); document.removeEventListener('keydown', onKey); };
+  }, [emojiOpen]);
+  function insertEmoji(emoji) {
+    var t = ref.current, start = t ? t.selectionStart : val.length, end = t ? t.selectionEnd : val.length;
+    set(val.slice(0, start) + emoji + val.slice(end));
+    var caret = start + emoji.length;
+    requestAnimationFrame(function () { if (t) { t.focus(); t.setSelectionRange(caret, caret); } });
+  }
+  return h('div', { ref: rootRef, className: cx('rl-composer', p.disabled && 'rl-composer-disabled', p.className) },
     p.offline ? h('div', { className: 'rl-composer-note' }, h(Icon, { name: 'wifi-off', size: 14 }), 'Offline — your draft is kept and can be sent when you reconnect.') : null,
+    emojiOpen ? h('div', { className: 'rl-emoji-panel', role: 'dialog', 'aria-label': 'Choose an emoji' },
+      EMOJIS.map(function (e) { return h('button', { key: e, type: 'button', className: 'rl-emoji', 'aria-label': e, onClick: function () { insertEmoji(e); } }, e); })) : null,
     h('div', { className: 'rl-composer-box' },
-      h(Button, { variant: 'ghost', icon: 'smile', label: 'Emoji', className: 'rl-composer-emoji', disabled: p.disabled }),
+      h(Button, { variant: 'ghost', icon: 'smile', label: 'Emoji', className: cx('rl-composer-emoji', emojiOpen && 'rl-composer-emoji-on'), disabled: p.disabled, onClick: function () { setEmojiOpen(!emojiOpen); } }),
       h('textarea', { ref: ref, className: 'rl-composer-input', rows: 1, placeholder: p.placeholder || 'Write a message…', value: val, disabled: p.disabled, 'aria-label': 'Message',
         onChange: function (e) { set(e.target.value); },
         onKeyDown: function (e) { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } } }),
@@ -373,7 +396,7 @@ var NOTI = { 'friend-request': { icon: 'user-plus', tone: 'primary' }, 'missed-c
 function NotificationItem(p) {
   var m = NOTI[p.type] || NOTI.message;
   return h('div', { className: cx('rl-noti', p.unread && 'rl-noti-unread', p.className), onClick: p.onClick, role: p.onClick ? 'button' : undefined, tabIndex: p.onClick ? 0 : undefined },
-    h('span', { className: 'rl-noti-avatar' }, h(Avatar, { name: p.name, size: 40 }), h('span', { className: cx('rl-noti-kind', 'rl-noti-' + m.tone) }, h(Icon, { name: m.icon, size: 12, strokeWidth: 2 }))),
+    h('span', { className: 'rl-noti-avatar' }, h(Avatar, { name: p.name, src: p.avatarUrl, size: 40 }), h('span', { className: cx('rl-noti-kind', 'rl-noti-' + m.tone) }, h(Icon, { name: m.icon, size: 12, strokeWidth: 2 }))),
     h('div', { className: 'rl-noti-main' }, h('div', { className: 'rl-noti-text' }, h('strong', null, p.name), ' ', p.text), h('div', { className: 'rl-noti-time' }, p.time),
       p.actions || p.children ? h('div', { className: 'rl-noti-actions' }, p.actions || p.children)
         : (p.onAccept || p.onReject) ? h('div', { className: 'rl-noti-actions' },
@@ -389,7 +412,7 @@ function CallHistoryItem(p) {
   var dir = p.direction || 'outgoing', st = p.status || 'completed', bad = st === 'missed' || st === 'failed';
   var dirIcon = st === 'missed' ? 'phone-missed' : dir === 'incoming' ? 'phone-incoming' : 'phone-outgoing';
   return h('div', { className: cx('rl-callrow', bad && 'rl-callrow-bad', p.className) },
-    h(Avatar, { name: p.name, size: 40 }),
+    h(Avatar, { name: p.name, src: p.avatarUrl, size: 40 }),
     h('div', { className: 'rl-callrow-main' },
       h('div', { className: 'rl-callrow-name' }, p.name),
       h('div', { className: 'rl-callrow-meta' },
@@ -430,7 +453,7 @@ function IncomingCall(p) {
   var video = p.media === 'video';
   var card = h('div', { className: cx('rl-incoming', p.className), role: 'alertdialog', 'aria-label': 'Incoming ' + (video ? 'video' : 'voice') + ' call from ' + p.name },
     h('div', { className: 'rl-incoming-kind' }, h(Icon, { name: video ? 'video' : 'phone', size: 14 }), video ? 'Incoming video call' : 'Incoming voice call'),
-    h('div', { className: 'rl-ring' }, h('span', { className: 'rl-ring-wave' }), h('span', { className: 'rl-ring-wave rl-ring-wave-2' }), h(Avatar, { name: p.name, size: 96 })),
+    h('div', { className: 'rl-ring' }, h('span', { className: 'rl-ring-wave' }), h('span', { className: 'rl-ring-wave rl-ring-wave-2' }), h(Avatar, { name: p.name, src: p.avatarUrl, size: 96 })),
     h('div', { className: 'rl-incoming-name' }, p.name),
     h('div', { className: 'rl-incoming-user' }, p.username ? '@' + p.username : ''),
     h('div', { className: 'rl-incoming-actions' },
@@ -462,7 +485,7 @@ function CallStage(p) {
   var center = h('div', { className: 'rl-stage-center' },
     h('div', { className: cx('rl-stage-avatar', (state === 'ringing' || state === 'calling') && 'rl-ring') },
       (state === 'ringing' || state === 'calling') ? [h('span', { key: 1, className: 'rl-ring-wave' }), h('span', { key: 2, className: 'rl-ring-wave rl-ring-wave-2' })] : null,
-      h(Avatar, { name: name, size: 128 }),
+      h(Avatar, { name: name, src: p.avatarUrl, size: 128 }),
       p.remoteMuted && live ? h('span', { className: 'rl-stage-muted', title: name + ' is muted', role: 'img', 'aria-label': name + ' is muted' }, h(Icon, { name: 'mic-off', size: 16 })) : null),
     h('div', { className: 'rl-stage-name' }, name),
     h('div', { className: cx('rl-stage-status', state === 'connected' && 'rl-stage-timer', (state === 'failed') && 'rl-stage-bad') },
@@ -483,7 +506,7 @@ function CallStage(p) {
       live ? h('span', { className: cx('rl-stage-quality', state === 'reconnecting' && 'rl-stage-quality-bad'), title: state === 'reconnecting' ? 'Poor connection' : 'Good connection' }, h(Icon, { name: 'signal', size: 16 }), state === 'reconnecting' ? 'Poor' : 'Good') : null),
     state === 'reconnecting' ? h('div', { className: 'rl-stage-banner', role: 'status' }, h(Icon, { name: 'loader', size: 14, spin: true }), 'Poor connection. Reconnecting…') : null,
     showRemoteVideo ? h('div', { className: 'rl-stage-remote' }, fakeVideo(name, true, p.remoteStream), p.remoteMuted ? h('span', { className: 'rl-stage-remote-muted' }, h(Icon, { name: 'mic-off', size: 14 }), name + ' is muted') : null) : center,
-    media === 'video' && !over ? h('div', { className: 'rl-stage-self' }, camOn ? fakeVideo('you', false, p.localStream, true) : h('div', { className: 'rl-stage-self-off' }, h(Avatar, { name: p.selfName || 'Duy Cường', size: 48 }), h('span', null, 'Camera off')), !micOn ? h('span', { className: 'rl-stage-self-muted', 'aria-label': 'You are muted', role: 'img' }, h(Icon, { name: 'mic-off', size: 12 })) : null) : null,
+    media === 'video' && !over ? h('div', { className: 'rl-stage-self' }, camOn ? fakeVideo('you', false, p.localStream, true) : h('div', { className: 'rl-stage-self-off' }, h(Avatar, { name: p.selfName || 'Duy Cường', src: p.selfAvatarUrl, size: 48 }), h('span', null, 'Camera off')), !micOn ? h('span', { className: 'rl-stage-self-muted', 'aria-label': 'You are muted', role: 'img' }, h(Icon, { name: 'mic-off', size: 12 })) : null) : null,
     controls);
 }
 

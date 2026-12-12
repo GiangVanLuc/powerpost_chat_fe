@@ -20,7 +20,7 @@ export default function FriendsPage() {
   const groups = tab === 'online' ? [['Online', online]] : [['Online', online], ['Offline', offline]];
 
   const row = (u) => (
-    <FriendItem key={u.username} name={u.displayName} username={u.username} status={u.presence} lastSeen={u.lastSeen ? ago(u.lastSeen) : undefined}
+    <FriendItem key={u.username} name={u.displayName} avatarUrl={u.avatarUrl} username={u.username} status={u.presence} lastSeen={u.lastSeen ? ago(u.lastSeen) : undefined}
       onMessage={() => nav(`/chats/${u.username}`)}
       onVoiceCall={() => app.actions.startCall(u.username, 'voice')}
       onVideoCall={() => app.actions.startCall(u.username, 'video')}
@@ -75,7 +75,7 @@ function Requests() {
         {incoming.length === 0 && <EmptyState compact icon="inbox" title="No pending requests" description="When someone adds you, it shows up here." />}
         {incoming.map((r) => {
           const u = app.users[r.username] || { username: r.username, displayName: r.username };
-          return <FriendItem key={r.id} mode="incoming" name={u.displayName} username={u.username} time={ago(r.createdAt)} onAccept={() => app.actions.acceptRequest(r.id)} onReject={() => app.actions.rejectRequest(r.id)} />;
+          return <FriendItem key={r.id} mode="incoming" name={u.displayName} avatarUrl={u.avatarUrl} username={u.username} time={ago(r.createdAt)} onAccept={() => app.actions.acceptRequest(r.id)} onReject={() => app.actions.rejectRequest(r.id)} />;
         })}
       </section>
       <section className="pp-card">
@@ -83,7 +83,7 @@ function Requests() {
         {outgoing.length === 0 && <EmptyState compact icon="user-plus" title="No sent requests" />}
         {outgoing.map((r) => {
           const u = app.users[r.username] || { username: r.username, displayName: r.username };
-          return <FriendItem key={r.id} mode="outgoing" name={u.displayName} username={u.username} time={ago(r.createdAt)} />;
+          return <FriendItem key={r.id} mode="outgoing" name={u.displayName} avatarUrl={u.avatarUrl} username={u.username} time={ago(r.createdAt)} />;
         })}
         {outgoing.length > 0 && <p className="pp-hint" style={{ margin: '8px 12px 12px' }}>You'll get a notification when they accept.</p>}
       </section>
@@ -124,7 +124,7 @@ function AddFriendModal({ onClose }) {
         {state.loading && Array.from({ length: 4 }, (_, i) => <Skeleton key={i} variant="friend" />)}
         {!state.loading && state.results && state.results.length === 0 && <EmptyState compact icon="search" title={`No results for “${q}”`} description="Check the spelling, or search by exact @username." />}
         {!state.loading && state.results && state.results.map((u) => (
-          <FriendItem key={u.username} mode="search" name={u.displayName} username={u.username} loading={busy === u.username}
+          <FriendItem key={u.username} mode="search" name={u.displayName} avatarUrl={u.avatarUrl} username={u.username} loading={busy === u.username}
             relationship={app.friends.includes(u.username) ? 'friends' : u.relationship /* live: accepted while the dialog is open */}
             onAdd={() => add(u)} onAccept={() => accept(u)} />
         ))}
